@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SS02 – Mai Gia Huy | 3D Model Viewer</title>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      overflow: hidden;
+      background: #0f0f1a;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    /* ── Full-screen canvas container ── */
+    #viewport-container {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+    #viewport-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* ── Shared glass panel style ── */
+    .glass {
+      background: rgba(10, 10, 25, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+    }
+
+    /* ── Header – top left ── */
+    #header {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      padding: 10px 16px;
+      color: #fff;
+      line-height: 1.4;
+    }
+    #header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+    #header p {
+      font-size: 11px;
+      color: #7a8aaa;
+      margin-top: 2px;
+    }
+
+    /* ── Controls panel – top center ── */
+    #controls-panel {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 40px;
+    }
+
+    .view-btn {
+      padding: 7px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: transparent;
+      color: #a0aec0;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.4px;
+      transition: background 0.18s, color 0.18s, border-color 0.18s;
+      white-space: nowrap;
+    }
+    .view-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+    .view-btn.active {
+      background: #3b82f6;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(255, 255, 255, 0.12);
+      margin: 0 4px;
+    }
+
+    #reset-btn {
+      padding: 7px 14px;
+      color: #7a8aaa;
+    }
+    #reset-btn:hover { color: #fff; }
+
+    /* ── Instructions panel – bottom right ── */
+    #instructions-panel {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 10;
+      width: 210px;
+      padding: 16px;
+      color: #a0aec0;
+      font-size: 12.5px;
+      line-height: 1.7;
+    }
+
+    #instructions-panel h3 {
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    #instructions-panel ul {
+      list-style: none;
+    }
+    #instructions-panel li {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 0;
+    }
+    .key {
+      color: #3b82f6;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .desc {
+      color: #718096;
+      text-align: right;
+    }
+
+    .sep {
+      border: none;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      margin: 10px 0;
+    }
+
+    /* mode dots */
+    .mode-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-gouraud      { background: #3b82f6; }
+    .dot-gouraud-line { background: #10b981; }
+    .dot-wireframe    { background: #8b5cf6; }
+    .mode-label { color: #e2e8f0; font-weight: 500; }
+    .mode-desc  { color: #4a5568; font-size: 11px; margin-top: -3px; padding-left: 16px; }
+
+    #instructions-panel .credit {
+      font-size: 10px;
+      color: #4a5568;
+      margin-top: 10px;
+      text-align: center;
+    }
+
+    /* ── Loading overlay ── */
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0f0f1a;
+      color: #e2e8f0;
+      transition: opacity 0.6s ease;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border: 3px solid rgba(255, 255, 255, 0.08);
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      margin-bottom: 18px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #loading-text {
+      font-size: 14px;
+      color: #718096;
+      letter-spacing: 0.3px;
+    }
+    #loading-title {
+      font-size: 20px;
+      font-weight: 600;
+      color: #e2e8f0;
+      margin-bottom: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    /* ── Mode badge – bottom center ── */
+    #mode-badge {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      padding: 5px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: #fff;
+      transition: background 0.25s;
+      pointer-events: none;
+    }
+
+    /* ── Light control panel ── */
+    #light-panel {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      padding: 14px 18px;
+      width: 260px;
+      display: none;
+    }
+    #light-panel h3 {
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .light-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .light-row:last-child { margin-bottom: 0; }
+    .light-label {
+      font-size: 12px;
+      color: #a0aec0;
+      width: 62px;
+      flex-shrink: 0;
+    }
+    .light-row input[type="range"] {
+      flex: 1;
+      -webkit-appearance: none;
+      height: 3px;
+      border-radius: 2px;
+      background: rgba(255,255,255,0.12);
+      outline: none;
+      cursor: pointer;
+    }
+    .light-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2px solid rgba(255,255,255,0.2);
+    }
+    .light-val {
+      font-size: 11px;
+      color: #f59e0b;
+      width: 32px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    #light-btn.active {
+      background: rgba(245,158,11,0.2);
+      border-color: #f59e0b;
+      color: #f59e0b;
+    }
+
+    noscript {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0f0f1a;
+      color: #e2e8f0;
+      font-size: 16px;
+      text-align: center;
+      padding: 20px;
+    }
+  </style>
+</head>
+<body>
+
+<noscript>JavaScript is required to view this 3D model.</noscript>
+
+<!-- Full-screen 3D viewport -->
+<div id="viewport-container"></div>
+
+<!-- Top-left: title -->
+<div id="header" class="glass">
+  <h1>SS02 – Mai Gia Huy</h1>
+  <p>3D Modeling Assignment &nbsp;·&nbsp; Cinema 4D</p>
+</div>
+
+<!-- Top-center: view mode buttons -->
+<div id="controls-panel" class="glass">
+  <button class="view-btn active" data-mode="gouraud"      title="Gouraud shading – smooth per-vertex lighting">Gouraud</button>
+  <button class="view-btn"        data-mode="gouraud-line" title="Gouraud shading with wireframe overlay">Gouraud + Line</button>
+  <button class="view-btn"        data-mode="wireframe"    title="Full wireframe – shows original retopology">Wireframe</button>
+  <div class="divider"></div>
+  <button class="view-btn" id="light-btn" title="Adjust light direction">Light</button>
+  <div class="divider"></div>
+  <button class="view-btn" id="reset-btn" title="Reset camera to default position">Reset View</button>
+</div>
+
+<!-- Light direction panel (toggles below controls bar) -->
+<div id="light-panel" class="glass">
+  <h3>Light Direction</h3>
+  <div class="light-row">
+    <span class="light-label">Azimuth</span>
+    <input type="range" id="light-azimuth" min="0" max="360" value="45" />
+    <span class="light-val" id="az-val">45°</span>
+  </div>
+  <div class="light-row">
+    <span class="light-label">Elevation</span>
+    <input type="range" id="light-elevation" min="5" max="85" value="60" />
+    <span class="light-val" id="el-val">60°</span>
+  </div>
+</div>
+
+<!-- Bottom-right: instructions -->
+<aside id="instructions-panel" class="glass">
+  <h3>Navigation</h3>
+  <ul>
+    <li><span class="key">Left drag</span>  <span class="desc">Orbit</span></li>
+    <li><span class="key">Right drag</span> <span class="desc">Pan</span></li>
+    <li><span class="key">Scroll</span>     <span class="desc">Zoom in / out</span></li>
+    <li><span class="key">Reset View</span> <span class="desc">Restore camera</span></li>
+  </ul>
+
+  <hr class="sep" />
+
+  <h3>View Modes</h3>
+  <div class="mode-row"><div class="dot dot-gouraud"></div><span class="mode-label">Gouraud</span></div>
+  <div class="mode-desc">Smooth per-vertex shading</div>
+  <div class="mode-row" style="margin-top:6px"><div class="dot dot-gouraud-line"></div><span class="mode-label">Gouraud + Line</span></div>
+  <div class="mode-desc">Shaded + polygon overlay</div>
+  <div class="mode-row" style="margin-top:6px"><div class="dot dot-wireframe"></div><span class="mode-label">Wireframe</span></div>
+  <div class="mode-desc">Full retopology view</div>
+
+  <p class="credit">Built with Three.js · GitHub Pages</p>
+</aside>
+
+<!-- Bottom-center: current mode badge -->
+<div id="mode-badge" class="glass">GOURAUD</div>
+
+<!-- Loading overlay -->
+<div id="loading-overlay">
+  <p id="loading-title">SS02 – Mai Gia Huy</p>
+  <div class="spinner"></div>
+  <p id="loading-text">Loading model…</p>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader }    from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDERER
+// ─────────────────────────────────────────────────────────────────────────────
+const container = document.getElementById('viewport-container');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace  = THREE.SRGBColorSpace;
+renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+container.appendChild(renderer.domElement);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE
+// ─────────────────────────────────────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f0f1a);
+scene.fog = new THREE.FogExp2(0x0f0f1a, 0.018);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CAMERA
+// ─────────────────────────────────────────────────────────────────────────────
+const camera = new THREE.PerspectiveCamera(
+  45,
+  container.clientWidth / container.clientHeight,
+  0.01,
+  1000
+);
+camera.position.set(5, 3.5, 7);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LIGHTING
+// ─────────────────────────────────────────────────────────────────────────────
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+scene.add(ambientLight);
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+keyLight.position.set(6, 10, 8);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near   = 0.1;
+keyLight.shadow.camera.far    = 60;
+keyLight.shadow.camera.left   = -12;
+keyLight.shadow.camera.right  =  12;
+keyLight.shadow.camera.top    =  12;
+keyLight.shadow.camera.bottom = -12;
+keyLight.shadow.bias = -0.001;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0x8899cc, 0.55);
+fillLight.position.set(-6, 4, -6);
+scene.add(fillLight);
+
+const rimLight = new THREE.DirectionalLight(0xffffff, 0.35);
+rimLight.position.set(0, -3, -10);
+scene.add(rimLight);
+
+// Ground plane (receives shadows in mesh mode)
+const groundGeo = new THREE.PlaneGeometry(40, 40);
+const groundMat = new THREE.ShadowMaterial({ opacity: 0.35 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = 0;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ORBIT CONTROLS
+// ─────────────────────────────────────────────────────────────────────────────
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping   = true;
+controls.dampingFactor   = 0.06;
+controls.minDistance     = 0.5;
+controls.maxDistance     = 60;
+controls.maxPolarAngle   = Math.PI * 0.92;
+controls.mouseButtons    = {
+  LEFT:   THREE.MOUSE.ROTATE,
+  MIDDLE: THREE.MOUSE.DOLLY,
+  RIGHT:  THREE.MOUSE.PAN,
+};
+controls.touches = {
+  ONE: THREE.TOUCH.ROTATE,
+  TWO: THREE.TOUCH.DOLLY_PAN,
+};
+
+// Default camera state (updated after model loads)
+let defaultCamPos    = camera.position.clone();
+let defaultCamTarget = new THREE.Vector3(0, 0, 0);
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  camera.position.copy(defaultCamPos);
+  controls.target.copy(defaultCamTarget);
+  controls.update();
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VIEW-MODE STATE
+// ─────────────────────────────────────────────────────────────────────────────
+let modelRoot = null;
+let currentMode = 'gouraud';
+
+// uuid → original material(s)  (cloned on load, never mutated)
+const origMaterials = new Map();
+// uuid → LineSegments child using WireframeGeometry (created lazily, cached)
+const wireObjects   = new Map();
+
+// Badge + button colors per mode
+const modeConfig = {
+  'gouraud':      { label: 'GOURAUD',       bg: '#3b82f6' },
+  'gouraud-line': { label: 'GOURAUD + LINE', bg: '#10b981' },
+  'wireframe':    { label: 'WIREFRAME',      bg: '#8b5cf6' },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPER – get / create WireframeGeometry LineSegments for a mesh (lazy, cached)
+// Uses WireframeGeometry (all triangle edges) to preserve original retopology.
+// ─────────────────────────────────────────────────────────────────────────────
+function getWireframe(mesh, color) {
+  if (!wireObjects.has(mesh.uuid)) {
+    const geo  = new THREE.WireframeGeometry(mesh.geometry);
+    const mat  = new THREE.LineBasicMaterial({ color });
+    const segs = new THREE.LineSegments(geo, mat);
+    segs.renderOrder = 1;
+    mesh.add(segs);
+    wireObjects.set(mesh.uuid, segs);
+  }
+  const segs = wireObjects.get(mesh.uuid);
+  segs.material.color.set(color);
+  segs.visible = true;
+  return segs;
+}
+
+function hideWireframe(mesh) {
+  const segs = wireObjects.get(mesh.uuid);
+  if (segs) segs.visible = false;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VIEW MODE IMPLEMENTATIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Mode 1 – Gouraud shading
+// MeshLambertMaterial = per-vertex (Gouraud) diffuse lighting, no specular.
+function applyGouraud(model) {
+  model.traverse((child) => {
+    if (!child.isMesh) return;
+    hideWireframe(child);
+    child.material = new THREE.MeshLambertMaterial({ color: 0xd8d4cc });
+    child.visible       = true;
+    child.castShadow    = true;
+    child.receiveShadow = true;
+  });
+
+  scene.background = new THREE.Color(0x1e1e2e);
+  if (scene.fog) scene.fog.color.set(0x1e1e2e);
+  ground.visible = true;
+  ambientLight.intensity = 0.5;
+}
+
+// Mode 2 – Gouraud shading + wireframe overlay
+// Same per-vertex shading, plus WireframeGeometry showing every polygon edge
+// so the teacher can inspect the retopology.
+function applyGouraudLine(model) {
+  model.traverse((child) => {
+    if (!child.isMesh) return;
+    child.material = new THREE.MeshLambertMaterial({ color: 0xd8d4cc });
+    child.visible       = true;
+    child.castShadow    = false;
+    child.receiveShadow = false;
+    // Dark lines on the lit surface — color chosen for visibility against
+    // the shaded clay color without overpowering it.
+    getWireframe(child, 0x2a2a2a);
+  });
+
+  scene.background = new THREE.Color(0x1e1e2e);
+  if (scene.fog) scene.fog.color.set(0x1e1e2e);
+  ground.visible = false;
+  ambientLight.intensity = 0.5;
+}
+
+// Mode 3 – Wireframe only
+// Depth-only invisible shell keeps correct occlusion (back faces hidden by
+// front faces), then WireframeGeometry draws every polygon edge so the full
+// retopology is visible to the teacher.
+function applyWireframe(model) {
+  model.traverse((child) => {
+    if (!child.isMesh) return;
+    child.visible = true;
+    child.material = new THREE.MeshBasicMaterial({
+      colorWrite: false,   // invisible shell – writes only to depth buffer
+      depthWrite: true,
+    });
+    child.castShadow    = false;
+    child.receiveShadow = false;
+    getWireframe(child, 0x4fffb0); // mint-green — classic CAD wireframe colour
+  });
+
+  scene.background = new THREE.Color(0x080810);
+  if (scene.fog) scene.fog.color.set(0x080810);
+  ground.visible = false;
+  ambientLight.intensity = 0.1;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MASTER SWITCH
+// ─────────────────────────────────────────────────────────────────────────────
+function applyViewMode(mode) {
+  if (!modelRoot) return;
+  currentMode = mode;
+
+  switch (mode) {
+    case 'gouraud':      applyGouraud(modelRoot);     break;
+    case 'gouraud-line': applyGouraudLine(modelRoot); break;
+    case 'wireframe':    applyWireframe(modelRoot);   break;
+  }
+
+  // Update buttons
+  document.querySelectorAll('.view-btn[data-mode]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+
+  // Update mode badge
+  const cfg = modeConfig[mode];
+  const badge = document.getElementById('mode-badge');
+  badge.textContent = cfg.label;
+  badge.style.background = cfg.bg + '33'; // translucent tint
+  badge.style.borderColor = cfg.bg + '66';
+  badge.style.color = cfg.bg === '#10b981' ? '#10b981' :
+                      cfg.bg === '#8b5cf6' ? '#a78bfa' : '#60a5fa';
+}
+
+// Button listeners
+document.querySelectorAll('.view-btn[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => applyViewMode(btn.dataset.mode));
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LOAD GLTF
+// ─────────────────────────────────────────────────────────────────────────────
+const loader = new GLTFLoader();
+const overlay    = document.getElementById('loading-overlay');
+const loadingTxt = document.getElementById('loading-text');
+
+loader.load(
+  './model/SS02_MaiGiaHuy.gltf',
+
+  (gltf) => {
+    const model = gltf.scene;
+
+    // Auto-center and scale
+    const box    = new THREE.Box3().setFromObject(model);
+    const center = box.getCenter(new THREE.Vector3());
+    const size   = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const scale  = 5.0 / maxDim;
+
+    model.scale.setScalar(scale);
+    model.position.sub(center.multiplyScalar(scale));
+
+    // Sit model on y=0 plane
+    const box2 = new THREE.Box3().setFromObject(model);
+    model.position.y -= box2.min.y;
+
+    scene.add(model);
+
+    // Store original materials (clone so mode switches don't corrupt them)
+    model.traverse((child) => {
+      if (!child.isMesh) return;
+      child.castShadow    = true;
+      child.receiveShadow = true;
+      origMaterials.set(
+        child.uuid,
+        Array.isArray(child.material)
+          ? child.material.map(m => m.clone())
+          : child.material.clone()
+      );
+    });
+
+    modelRoot = model;
+
+    // Position camera smartly
+    const scaledSize = size.clone().multiplyScalar(scale);
+    const fov = camera.fov * (Math.PI / 180);
+    const dist = (scaledSize.y / 2 / Math.tan(fov / 2)) * 2.2;
+    const camPos = new THREE.Vector3(dist * 0.85, dist * 0.55, dist);
+    camera.position.copy(camPos);
+    controls.target.set(0, scaledSize.y * 0.4, 0);
+    controls.update();
+
+    defaultCamPos    = camPos.clone();
+    defaultCamTarget = controls.target.clone();
+
+    // Initial view mode
+    applyViewMode('gouraud');
+
+    // Fade out overlay
+    overlay.classList.add('hidden');
+    setTimeout(() => { overlay.style.display = 'none'; }, 650);
+  },
+
+  (xhr) => {
+    if (xhr.total > 0) {
+      const pct = Math.round((xhr.loaded / xhr.total) * 100);
+      loadingTxt.textContent = `Loading model… ${pct}%`;
+    }
+  },
+
+  (err) => {
+    loadingTxt.textContent = 'Failed to load model. See console for details.';
+    console.error('GLTFLoader error:', err);
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LIGHT DIRECTION CONTROLS
+// ─────────────────────────────────────────────────────────────────────────────
+const azSlider = document.getElementById('light-azimuth');
+const elSlider = document.getElementById('light-elevation');
+const azVal    = document.getElementById('az-val');
+const elVal    = document.getElementById('el-val');
+
+function updateLightPosition() {
+  const az = parseFloat(azSlider.value) * Math.PI / 180;
+  const el = parseFloat(elSlider.value) * Math.PI / 180;
+  const r  = 15;
+  keyLight.position.set(
+    r * Math.cos(el) * Math.sin(az),
+    r * Math.sin(el),
+    r * Math.cos(el) * Math.cos(az)
+  );
+  azVal.textContent = azSlider.value + '°';
+  elVal.textContent = elSlider.value + '°';
+}
+
+azSlider.addEventListener('input', updateLightPosition);
+elSlider.addEventListener('input', updateLightPosition);
+
+const lightBtn   = document.getElementById('light-btn');
+const lightPanel = document.getElementById('light-panel');
+
+lightBtn.addEventListener('click', () => {
+  const open = lightPanel.style.display === 'block';
+  lightPanel.style.display = open ? 'none' : 'block';
+  lightBtn.classList.toggle('active', !open);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RESIZE
+// ─────────────────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDER LOOP
+// ─────────────────────────────────────────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+
+</body>
+</html>

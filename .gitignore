@@ -1,0 +1,5 @@
+# Local dev server (not needed on GitHub Pages)
+server.js
+
+# Claude Code workspace files
+.claude/
