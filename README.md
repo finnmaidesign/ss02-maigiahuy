@@ -5,8 +5,7 @@ Built with [Three.js](https://threejs.org) and hosted on GitHub Pages.
 
 ## Live Demo
 
-**[View online →](https://YOUR-USERNAME.github.io/SS02-3d-viewer/)**
-*(replace YOUR-USERNAME after GitHub Pages is enabled)*
+**[View online →](https://finnmaidesign.github.io/ss02-maigiahuy/)**
 
 ---
 
@@ -63,7 +62,7 @@ python -m http.server 8000
    git init
    git add .
    git commit -m "Initial commit"
-   git remote add origin https://github.com/YOUR-USERNAME/SS02-3d-viewer.git
+   git remote add origin https://github.com/finnmaidesign/ss02-maigiahuy.git
    git push -u origin main
    ```
 3. Go to **Settings → Pages → Source: Deploy from branch → main / root → Save**
